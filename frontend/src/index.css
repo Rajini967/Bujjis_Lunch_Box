@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Playfair Display', Georgia, serif;
+  }
+}
+
+.brand-gradient {
+  background: linear-gradient(135deg, #071d13 0%, #0d3121 55%, #154d33 100%);
+}
+
+.gold-shimmer {
+  background: linear-gradient(135deg, #b6891f 0%, #e3b02e 50%, #d4af37 100%);
+}
