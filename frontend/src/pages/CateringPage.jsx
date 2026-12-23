@@ -1,14 +1,18 @@
-import { useEffect, useState } from 'react'
-import { Building2, CheckCircle2, PartyPopper, Sparkles, Users } from 'lucide-react'
-import { api, getErrorMessage } from '../api/client'
+import { useState } from 'react'
+import { AlertCircle, Building2, CheckCircle2, MessageCircle, PartyPopper, Sparkles, Users } from 'lucide-react'
 import { useApp } from '../context/AppContext'
+import {
+  buildCateringWhatsAppMessage,
+  buildWhatsAppLink,
+  generateDemoRef,
+} from '../utils/whatsapp'
 
 export default function CateringPage() {
-  const { user, notify } = useApp()
+  const { business, notify } = useApp()
   const [form, setForm] = useState({
-    customer_name: user?.full_name || '',
-    phone: user?.phone || '',
-    email: user?.email || '',
+    customer_name: '',
+    phone: '',
+    email: '',
     event_type: 'Family Party / Birthday',
     group_size_category: 'small',
     event_date: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0],
@@ -17,35 +21,75 @@ export default function CateringPage() {
     delivery_location: '',
     additional_requirements: '',
   })
-  const [submitting, setSubmitting] = useState(false)
-  const [submittedRequest, setSubmittedRequest] = useState(null)
+  const [formError, setFormError] = useState('')
+  const [submittedEnquiry, setSubmittedEnquiry] = useState(null)
 
-  useEffect(() => {
-    if (user) {
-      setForm((prev) => ({
-        ...prev,
-        customer_name: prev.customer_name || user.full_name || '',
-        phone: prev.phone || user.phone || '',
-        email: prev.email || user.email || '',
-      }))
-    }
-  }, [user])
-
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
-    setSubmitting(true)
-    try {
-      const { data } = await api.post('/api/catering/requests', {
-        ...form,
-        guest_count: Number(form.guest_count),
-      })
-      setSubmittedRequest(data)
-      notify(`Catering request ${data.request_number} submitted!`)
-    } catch (err) {
-      notify(getErrorMessage(err), 'error')
-    } finally {
-      setSubmitting(false)
+    setFormError('')
+
+    const cleanName = form.customer_name.trim()
+    const digitsPhone = form.phone.replace(/[^0-9]/g, '')
+    const cleanLocation = form.delivery_location.trim()
+    const guestCount = Number(form.guest_count)
+
+    if (cleanName.length < 2) {
+      const msg = 'Please enter customer / contact name.'
+      setFormError(msg)
+      notify(msg, 'error')
+      return
     }
+    if (digitsPhone.length < 10) {
+      const msg = 'Please enter a valid 10-digit phone number.'
+      setFormError(msg)
+      notify(msg, 'error')
+      return
+    }
+    if (!form.event_type.trim() || !form.event_date) {
+      const msg = 'Please enter event type and event date.'
+      setFormError(msg)
+      notify(msg, 'error')
+      return
+    }
+    if (!Number.isFinite(guestCount) || guestCount < 10) {
+      const msg = 'Guest count must be at least 10 guests.'
+      setFormError(msg)
+      notify(msg, 'error')
+      return
+    }
+    if (cleanLocation.length < 3) {
+      const msg = 'Please enter the event / delivery location.'
+      setFormError(msg)
+      notify(msg, 'error')
+      return
+    }
+
+    const enquiryRef = generateDemoRef('CAT')
+    const message = buildCateringWhatsAppMessage({
+      enquiryRef,
+      customerName: cleanName,
+      phone: form.phone.trim(),
+      email: form.email.trim(),
+      eventType: form.event_type.trim(),
+      groupSizeCategory: form.group_size_category,
+      eventDate: form.event_date,
+      guestCount,
+      dietaryPreference: form.dietary_preference,
+      deliveryLocation: cleanLocation,
+      additionalRequirements: form.additional_requirements.trim(),
+    })
+    const waUrl = buildWhatsAppLink(message)
+
+    setSubmittedEnquiry({
+      enquiryRef,
+      guestCount,
+      eventDate: form.event_date,
+      message,
+      waUrl,
+    })
+
+    window.open(waUrl, '_blank', 'noopener,noreferrer')
+    notify('WhatsApp catering enquiry prepared. Please press Send in WhatsApp!', 'info')
   }
 
   return (
@@ -57,14 +101,14 @@ export default function CateringPage() {
             Party, Corporate &amp; Festive Catering
           </h1>
           <p className="text-sm sm:text-base text-forest-800/80 leading-relaxed">
-            From intimate housewarmings (15–50 guests) to corporate townhalls, weddings, and festival feasts (100–1000+ guests), Buji&apos;s Lunch Box delivers hygienic, customizable homestyle menus with transparent quotations before confirmation.
+            From small family gatherings and housewarmings to corporate office events, celebrations, and festival feasts, Buji&apos;s Lunch Box provides homestyle Veg and Non-Veg catering prepared fresh to order.
           </p>
 
           <div className="grid sm:grid-cols-3 gap-3 pt-2">
             {[
-              { icon: PartyPopper, title: 'Small Gatherings', desc: '15–80 Guests' },
+              { icon: PartyPopper, title: 'Small Gatherings', desc: 'Family & Party Orders' },
               { icon: Building2, title: 'Corporate Events', desc: 'Office & Team Meals' },
-              { icon: Users, title: 'Grand Functions', desc: '100–1000+ Guests' },
+              { icon: Users, title: 'Large Group Events', desc: 'Functions & Celebrations' },
             ].map((card) => (
               <div key={card.title} className="rounded-2xl border border-cream-300 bg-white p-4 shadow-sm">
                 <card.icon className="h-5 w-5 text-gold-600 mb-2" />
@@ -84,33 +128,55 @@ export default function CateringPage() {
         </div>
       </div>
 
-      {submittedRequest ? (
-        <div className="rounded-3xl border-2 border-emerald-500/50 bg-white p-8 text-center max-w-2xl mx-auto shadow-forest space-y-4">
+      {submittedEnquiry ? (
+        <div className="rounded-3xl border-2 border-gold-500/70 bg-white p-8 text-center max-w-2xl mx-auto shadow-forest space-y-4">
           <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-700" />
-          <h2 className="font-display text-2xl font-bold text-forest-900">Catering Request Received!</h2>
+          <h2 className="font-display text-2xl font-bold text-forest-900">Send Catering Enquiry on WhatsApp</h2>
           <p className="text-sm text-forest-800/80">
-            Reference Number: <span className="font-mono font-bold text-forest-900">{submittedRequest.request_number}</span>
+            Demo Reference: <span className="font-mono font-bold text-forest-900">{submittedEnquiry.enquiryRef}</span> •{' '}
+            <strong>{submittedEnquiry.guestCount} guests</strong> on <strong>{submittedEnquiry.eventDate}</strong>
           </p>
-          <p className="text-sm text-forest-800/80">
-            Our catering coordinator will review your requirements for <strong>{submittedRequest.guest_count} guests</strong> on <strong>{submittedRequest.event_date}</strong> and prepare a customized quotation before confirming your booking.
-          </p>
-          <button
-            type="button"
-            onClick={() => setSubmittedRequest(null)}
-            className="rounded-full bg-forest-800 hover:bg-forest-900 px-6 py-2.5 text-xs font-bold text-gold-200 transition"
-          >
-            Submit Another Catering Inquiry
-          </button>
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left text-xs text-amber-950 flex items-start gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-800" />
+            <p className="leading-relaxed">
+              Your catering enquiry is <strong>not received automatically</strong>. Please press <strong>Send</strong> in WhatsApp so {business.businessName} can prepare and share your quotation.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            <a
+              href={submittedEnquiry.waUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-emerald-700 hover:bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white transition"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Open &amp; Send in WhatsApp
+            </a>
+            <button
+              type="button"
+              onClick={() => setSubmittedEnquiry(null)}
+              className="rounded-full bg-forest-800 hover:bg-forest-900 px-6 py-2.5 text-xs font-bold text-gold-200 transition"
+            >
+              Edit / Submit Another Inquiry
+            </button>
+          </div>
         </div>
       ) : (
         <form
           onSubmit={handleSubmit}
+          noValidate
           className="rounded-3xl border border-cream-300 bg-white p-6 sm:p-10 shadow-sm space-y-6"
         >
           <div className="flex items-center gap-2 border-b border-cream-200 pb-4">
             <Sparkles className="h-5 w-5 text-gold-600" />
             <h2 className="font-display text-2xl font-bold text-forest-900">Request a Catering Quotation</h2>
           </div>
+
+          {formError && (
+            <div role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800">
+              {formError}
+            </div>
+          )}
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <div>
@@ -209,7 +275,7 @@ export default function CateringPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase text-forest-800 mb-1.5">Delivery Location *</label>
+              <label className="block text-xs font-bold uppercase text-forest-800 mb-1.5">Event / Delivery Location *</label>
               <input
                 type="text"
                 required
@@ -223,7 +289,7 @@ export default function CateringPage() {
 
           <div>
             <label className="block text-xs font-bold uppercase text-forest-800 mb-1.5">
-              Additional Requirements (Menu preferences, serving staff, boxes vs buffet)
+              Food &amp; Additional Requirements (Menu preferences, serving staff, boxes vs buffet)
             </label>
             <textarea
               rows={3}
@@ -236,10 +302,10 @@ export default function CateringPage() {
 
           <button
             type="submit"
-            disabled={submitting}
-            className="rounded-full bg-gold-500 hover:bg-gold-400 px-8 py-3.5 text-sm font-bold text-forest-950 shadow-gold transition disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-full bg-gold-500 hover:bg-gold-400 px-8 py-3.5 text-sm font-bold text-forest-950 shadow-gold transition"
           >
-            {submitting ? 'Submitting Request...' : 'Submit Catering Request'}
+            <MessageCircle className="h-4 w-4" />
+            Send Catering Enquiry via WhatsApp
           </button>
         </form>
       )}
